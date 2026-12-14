@@ -1,0 +1,5 @@
+CREATE SCHEMA IF NOT EXISTS operationsconsole;
+CREATE SCHEMA IF NOT EXISTS checkinboarding;
+CREATE SCHEMA IF NOT EXISTS groundoperations;
+CREATE SCHEMA IF NOT EXISTS baggagehandling;
+CREATE SCHEMA IF NOT EXISTS notifications;

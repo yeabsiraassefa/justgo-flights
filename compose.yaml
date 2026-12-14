@@ -1,0 +1,125 @@
+
+x-app-common: &app-common
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+    rabbitmq:
+      condition: service_healthy
+
+x-app-env: &app-env
+  ConnectionStrings__FlightsDb: "Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}"
+  ConnectionStrings__RabbitMq: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/"
+  DOTNET_ENVIRONMENT: Development
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 15
+
+  operationsconsole:
+    <<: *app-common
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        PROJECT: JustGo.Flights.OperationsConsole/JustGo.Flights.OperationsConsole.csproj
+        DLL: JustGo.Flights.OperationsConsole.dll
+    environment:
+      <<: *app-env
+      ASPNETCORE_URLS: http://+:8080
+    ports:
+      - "5249:8080"
+
+  checkinboarding:
+    <<: *app-common
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        PROJECT: JustGo.Flights.CheckInBoarding/JustGo.Flights.CheckInBoarding.csproj
+        DLL: JustGo.Flights.CheckInBoarding.dll
+    environment:
+      <<: *app-env
+
+  groundoperations:
+    <<: *app-common
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        PROJECT: JustGo.Flights.GroundOperations/JustGo.Flights.GroundOperations.csproj
+        DLL: JustGo.Flights.GroundOperations.dll
+    environment:
+      <<: *app-env
+
+  baggagehandling:
+    <<: *app-common
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        PROJECT: JustGo.Flights.BaggageHandling/JustGo.Flights.BaggageHandling.csproj
+        DLL: JustGo.Flights.BaggageHandling.dll
+    environment:
+      <<: *app-env
+
+  notification:
+    <<: *app-common
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        PROJECT: JustGo.Flights.Notification/JustGo.Flights.Notification.csproj
+        DLL: JustGo.Flights.Notification.dll
+    environment:
+      <<: *app-env
+
+  dashboard:
+    <<: *app-common
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        PROJECT: JustGo.Flights.Dashboard/JustGo.Flights.Dashboard/JustGo.Flights.Dashboard.csproj
+        DLL: JustGo.Flights.Dashboard.dll
+    environment:
+      <<: *app-env
+      ASPNETCORE_URLS: http://+:8080
+      RabbitMq__InputQueueName: justgo.flights.dashboard.input
+      RabbitMq__ErrorQueueName: justgo.flights.dashboard.error
+    ports:
+      - "5117:8080"
+
+volumes:
+  postgres_data:
+  rabbitmq_data:
