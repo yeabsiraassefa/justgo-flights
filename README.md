@@ -1,43 +1,38 @@
 # JustGo Flights
 
-An event-driven flight operations system developed using .NET 10, PostgreSQL, RabbitMQ, Rebus, and Docker Compose.
+JustGo Flights models the work behind a flight from scheduling to departure. The Operations Console accepts HTTP requests. The other services react to flight events through RabbitMQ and Rebus.
+
+For example, delaying a flight changes its schedule and triggers a delay notification. The notification service processes the event independently, so its records can briefly lag behind the scheduling API.
 
 ## Architecture
-
-The solution contains the following components:
 
 - **Operations Console:** REST API for scheduling flights, assigning gates, delaying flights, opening check-in, managing boarding, departures, and cancellations.
 - **Check-in / Boarding:** Tracks check-in and boarding status.
 - **Ground Operations:** Manages turnaround tasks including fueling, catering, and cleaning.
 - **Baggage Handling:** Tracks baggage loading and responds to boarding, cancellation, and turnaround changes.
 - **Notifications:** Records flight delay and cancellation notifications.
-- **Dashboard:** Provides a dashboard interface.
+- **Dashboard:** Displays flight updates.
 - **Contracts:** Shared integration event definitions.
 
-Services communicate asynchronously through RabbitMQ using Rebus. Each service owns its PostgreSQL schema.
+Services communicate asynchronously through RabbitMQ using Rebus. Each service that persists flight data owns its PostgreSQL schema.
 
-## Requirements
 
-- Docker Desktop with Docker Compose
-- .NET 10 SDK (for local development)
+## Run locally
 
-## Getting Started
+Use Docker Desktop with Compose. The .NET 10 SDK is only required to build the solution outside Docker.
 
-1. Copy the environment example:
+```bash
+cp .env.example .env
+```
 
-   cp .env.example .env
+Set the PostgreSQL and RabbitMQ passwords in `.env` and keep the file out of Git. Start the services from the solution directory.
 
-2. Set the PostgreSQL and RabbitMQ passwords in `.env`.
+```bash
+docker compose up -d --build
+docker compose ps
+```
 
-3. Start the complete system:
-
-   docker compose up -d --build
-
-4. Verify containers:
-
-   docker compose ps
-
-Database migrations are applied automatically during service startup.
+Services apply their EF Core migrations at startup.
 
 ## Service URLs
 
@@ -48,77 +43,47 @@ Database migrations are applied automatically during service startup.
 
 RabbitMQ Management uses the credentials specified in `.env`.
 
-## REST API
+## Schedule a flight
 
-Base URL: http://localhost:5249
+Choose a future departure time in UTC. The API returns a `flightId` for subsequent requests.
 
-- POST /FlightScheduling
-- POST /FlightScheduling/{flightId}/gate
-- POST /FlightScheduling/{flightId}/delay
-- POST /FlightScheduling/{flightId}/checkin/open
-- POST /FlightScheduling/{flightId}/boarding/start
-- POST /FlightScheduling/{flightId}/boarding/complete
-- POST /FlightScheduling/{flightId}/depart
-- POST /FlightScheduling/{flightId}/cancel
-
-Example: create a flight
-
+```bash
 curl -X POST http://localhost:5249/FlightScheduling \
   -H "Content-Type: application/json" \
   -d '{
     "flightNumber": "JG100",
     "origin": "KEF",
     "destination": "LHR",
-    "departureUtc": "2026-11-17T14:00:00Z"
+    "departureUtc": "2030-06-17T14:00:00Z"
   }'
+```
 
-The response contains a flightId that can be used in subsequent requests.
+Open the [dashboard](http://localhost:5117) to follow updates. Use [RabbitMQ Management](http://localhost:15672) to inspect queues if an update is delayed.
 
-## Event-Driven Communication
+## Flight operations
 
-The system publishes and consumes shared integration events:
+All routes use `POST` on the Operations Console at http://localhost:5249.
 
-- FlightScheduled
-- GateAssigned
-- FlightDelayed
-- CheckInOpened
-- BoardingStarted
-- BoardingCompleted
-- FlightDeparted
-- FlightCancelled
-- TurnaroundRescheduled
+- `/FlightScheduling`
+- `/FlightScheduling/{flightId}/gate`
+- `/FlightScheduling/{flightId}/delay`
+- `/FlightScheduling/{flightId}/checkin/open`
+- `/FlightScheduling/{flightId}/boarding/start`
+- `/FlightScheduling/{flightId}/boarding/complete`
+- `/FlightScheduling/{flightId}/depart`
+- `/FlightScheduling/{flightId}/cancel`
 
-Services use dedicated RabbitMQ input and error queues.
+## Events and recovery
 
-## Reliability
+`FlightScheduled`, `GateAssigned`, `FlightDelayed`, `CheckInOpened`, `BoardingStarted`, `BoardingCompleted`, `FlightDeparted`, `FlightCancelled`, `TurnaroundRescheduled`
 
-- PostgreSQL data is persisted through Docker volumes.
-- Services apply EF Core migrations during startup.
-- RabbitMQ queues support asynchronous message processing.
-- Handlers implement state checks to reduce duplicate updates and invalid state transitions.
-- Workers can process queued events after restarting.
-- Failed messages can be inspected through RabbitMQ Management.
+Each service has its own input and error queues. Workers can resume processing queued messages after a restart. Handlers check the current state to reduce duplicate updates and prevent invalid transitions.
 
 ## Development
 
-Build the solution:
-
-dotnet build
-
-Validate Docker Compose:
-
-docker compose config --quiet
-
-View service logs:
-
-docker compose logs -f
-
-Stop the containers without deleting database volumes:
-
-docker compose down
-
-## Notes
-
-Do not commit or submit the `.env` file because it contains credentials.
-
-This project uses eventual consistency. Because message processing is asynchronous, database state across services may take time to converge.
+| Task | Command |
+| --- | --- |
+| Build the solution | `dotnet build` |
+| Validate Compose configuration | `docker compose config --quiet` |
+| Follow service logs | `docker compose logs -f` |
+| Stop containers and keep database volumes | `docker compose down` |
